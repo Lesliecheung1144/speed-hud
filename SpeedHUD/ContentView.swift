@@ -8,32 +8,26 @@ struct ContentView: View {
         VStack(spacing: 24) {
             Spacer()
 
-            VStack(spacing: 8) {
+            HStack(spacing: 18) {
                 Text(engine.downText)
-                    .font(.system(size: 34, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.green)
                 Text(engine.upText)
-                    .font(.system(size: 34, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.blue)
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
+            .font(.system(size: 20, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.black)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.black.opacity(0.08), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
 
             Text(engine.status)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            if !engine.interfacesText.isEmpty {
-                Text("接口：\(engine.interfacesText)")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-
-            Text(engine.debugText)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
 
             Button(engine.isEnabled ? "关闭悬浮窗" : "开启悬浮窗") {
