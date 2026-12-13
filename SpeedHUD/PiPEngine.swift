@@ -13,16 +13,18 @@ import UIKit
 /// frame and wide-short aspect ratio keep its presence as small as possible.
 final class PiPEngine: NSObject, ObservableObject {
     @Published var isPiPActive = false
+    /// The user's manual switch. PiP stays on until this is turned off
+    /// in the app, even if the system stops PiP when the window is tapped.
+    @Published var isEnabled = false
     @Published var status = "未启动"
     @Published var downText = "↓ 0 B/s"
     @Published var upText = "↑ 0 B/s"
     @Published var interfacesText = ""
     @Published var debugText = "帧：0 · 图层：未知"
 
-    /// Frame size fed to PiP. Wide and short, TrollSpeed-strip-like.
-    /// The system decides the actual on-screen size; aspect ratio is what
-    /// we control. 4:1 keeps the window a thin strip.
-    private let frameSize = CGSize(width: 516, height: 120)
+    /// Frame size fed to PiP. 1:1 keeps the window narrow, closer to
+    /// Dynamic Island length, with down/up speeds on two lines.
+    private let frameSize = CGSize(width: 480, height: 480)
 
     private let sampleView = SampleBufferView()
     private let callViewController = AVPictureInPictureVideoCallViewController()
@@ -32,6 +34,7 @@ final class PiPEngine: NSObject, ObservableObject {
     private var timer: Timer?
     private var silentPlayer: AVAudioPlayer?
     private var frameIndex: Int64 = 0
+    private var restartAttempts = 0
 
     var isSupported: Bool {
         AVPictureInPictureController.isPictureInPictureSupported()
@@ -61,27 +64,21 @@ final class PiPEngine: NSObject, ObservableObject {
     }
 
     /// Attach the video-call PiP content to a small source view in the app.
-    /// The source view is the animation/restore anchor; the actual HUD
-    /// frames live in a Dynamic Island-length pill centered in a 12:1 PiP strip.
+    /// The source view is the animation/restore anchor; the HUD itself is
+    /// a 1:1 two-line window.
     func attach(to view: UIView) {
         if sampleView.superview == nil {
-            callViewController.preferredContentSize = CGSize(width: 360, height: 30)
-            callViewController.view.backgroundColor = .clear
-            callViewController.view.isOpaque = false
+            callViewController.preferredContentSize = CGSize(width: 180, height: 180)
+            callViewController.view.backgroundColor = .black
+            callViewController.view.isOpaque = true
             sampleView.backgroundColor = .black
-            sampleView.layer.cornerRadius = 15
+            sampleView.layer.cornerRadius = 18
             sampleView.clipsToBounds = true
             sampleView.translatesAutoresizingMaskIntoConstraints = false
             callViewController.view.addSubview(sampleView)
-            // The system PiP window stays near full width at 12:1, so keep
-            // only a centered pill about as long as Dynamic Island
-            // (~126 pt on iPhone 14 Pro) and leave the sides clear.
             NSLayoutConstraint.activate([
-                sampleView.centerXAnchor.constraint(equalTo: callViewController.view.centerXAnchor),
-                sampleView.widthAnchor.constraint(
-                    equalTo: callViewController.view.widthAnchor,
-                    multiplier: 0.35
-                ),
+                sampleView.leadingAnchor.constraint(equalTo: callViewController.view.leadingAnchor),
+                sampleView.trailingAnchor.constraint(equalTo: callViewController.view.trailingAnchor),
                 sampleView.topAnchor.constraint(equalTo: callViewController.view.topAnchor),
                 sampleView.bottomAnchor.constraint(equalTo: callViewController.view.bottomAnchor)
             ])
@@ -109,6 +106,12 @@ final class PiPEngine: NSObject, ObservableObject {
             status = "此设备/环境不支持画中画"
             return
         }
+        isEnabled = true
+        restartAttempts = 0
+        startInternal()
+    }
+
+    private func startInternal() {
         startAudioSession()
         displayLayer.flush()
         frameIndex = 0
@@ -127,6 +130,8 @@ final class PiPEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        isEnabled = false
+        restartAttempts = 0
         pipController?.stopPictureInPicture()
         stopSampling()
         silentPlayer?.stop()
@@ -252,8 +257,7 @@ final class PiPEngine: NSObject, ObservableObject {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        let gap: CGFloat = 24
-        var fontSize: CGFloat = 46
+        var fontSize: CGFloat = 72
         var downAttrs: [NSAttributedString.Key: Any] = [:]
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
@@ -270,17 +274,23 @@ final class PiPEngine: NSObject, ObservableObject {
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            if downSize.width + gap + upSize.width <= frameSize.width - 24 || fontSize <= 34 {
+            if max(downSize.width, upSize.width) <= frameSize.width - 40 || fontSize <= 40 {
                 break
             }
             fontSize -= 2
         } while true
-        let totalWidth = downSize.width + gap + upSize.width
-        let startX = max(12, (frameSize.width - totalWidth) / 2)
-        let y = (frameSize.height - downSize.height) / 2
-        (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
+        let lineGap: CGFloat = 28
+        let totalHeight = downSize.height + lineGap + upSize.height
+        let startY = (frameSize.height - totalHeight) / 2
+        (downText as NSString).draw(
+            at: CGPoint(x: (frameSize.width - downSize.width) / 2, y: startY),
+            withAttributes: downAttrs
+        )
         (upText as NSString).draw(
-            at: CGPoint(x: startX + downSize.width + gap, y: y),
+            at: CGPoint(
+                x: (frameSize.width - upSize.width) / 2,
+                y: startY + downSize.height + lineGap
+            ),
             withAttributes: upAttrs
         )
         return pixelBuffer
@@ -336,8 +346,18 @@ extension PiPEngine: AVPictureInPictureControllerDelegate {
     ) {
         DispatchQueue.main.async {
             self.isPiPActive = true
+            self.restartAttempts = 0
             self.status = "画中画运行中，可切到其他 app"
         }
+    }
+
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
+        // Tapping the PiP window returns to the app and the system stops
+        // PiP. The manual switch remains on, so didStop restarts it.
+        completionHandler(true)
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(
@@ -345,7 +365,23 @@ extension PiPEngine: AVPictureInPictureControllerDelegate {
     ) {
         DispatchQueue.main.async {
             self.isPiPActive = false
-            self.status = "画中画已关闭"
+            guard self.isEnabled else {
+                self.status = "画中画已关闭"
+                return
+            }
+            guard self.restartAttempts < 3 else {
+                self.isEnabled = false
+                self.stopSampling()
+                self.silentPlayer?.stop()
+                self.status = "画中画反复被系统关闭，已停止自动恢复"
+                return
+            }
+            self.restartAttempts += 1
+            self.status = "悬浮窗保持开启，正在恢复…"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.isEnabled, !self.isPiPActive else { return }
+                self.startInternal()
+            }
         }
     }
 
@@ -355,6 +391,9 @@ extension PiPEngine: AVPictureInPictureControllerDelegate {
     ) {
         DispatchQueue.main.async {
             self.isPiPActive = false
+            self.isEnabled = false
+            self.stopSampling()
+            self.silentPlayer?.stop()
             self.status = "画中画启动失败：\(error.localizedDescription)"
         }
     }

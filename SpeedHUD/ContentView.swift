@@ -36,8 +36,8 @@ struct ContentView: View {
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
 
-            Button(engine.isPiPActive ? "关闭悬浮窗" : "开启悬浮窗") {
-                if engine.isPiPActive {
+            Button(engine.isEnabled ? "关闭悬浮窗" : "开启悬浮窗") {
+                if engine.isEnabled {
                     engine.stop()
                 } else {
                     engine.start()
@@ -56,15 +56,15 @@ struct ContentView: View {
             // Source anchor for video-call PiP; kept tiny at the bottom.
             ZStack {
                 PiPHostView(engine: engine)
-                HStack(spacing: 10) {
+                VStack(spacing: 6) {
                     Text(engine.downText).foregroundStyle(.green)
                     Text(engine.upText).foregroundStyle(.blue)
                 }
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
-            .frame(width: 340, height: 28.3)
+            .frame(width: 160, height: 160)
         }
         .padding()
     }
