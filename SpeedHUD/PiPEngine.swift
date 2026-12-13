@@ -276,10 +276,21 @@ extension PiPEngine: AVPictureInPictureControllerDelegate {
 }
 
 extension PiPEngine: AVPictureInPictureSampleBufferPlaybackDelegate {
-    var isPlaybackPaused: Bool { false }
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        setPlaying playing: Bool
+    ) {}
 
-    var timeRangeForPlayback: CMTimeRange {
+    func pictureInPictureControllerTimeRangeForPlayback(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> CMTimeRange {
         CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+    }
+
+    func pictureInPictureControllerIsPlaybackPaused(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> Bool {
+        false
     }
 
     func pictureInPictureController(
@@ -289,6 +300,15 @@ extension PiPEngine: AVPictureInPictureSampleBufferPlaybackDelegate {
 
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
-        setPlaying playing: Bool
-    ) {}
+        skipByInterval skipInterval: CMTime,
+        completion completionHandler: @escaping () -> Void
+    ) {
+        completionHandler()
+    }
+
+    func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> Bool {
+        false
+    }
 }
