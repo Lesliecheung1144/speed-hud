@@ -22,9 +22,9 @@ final class PiPEngine: NSObject, ObservableObject {
     @Published var interfacesText = ""
     @Published var debugText = "帧：0 · 图层：未知"
 
-    /// Frame size fed to PiP. 3:1 is a single-line rectangle that can
-    /// sit centered at the top without empty black sides.
-    private let frameSize = CGSize(width: 900, height: 300)
+    /// Frame size fed to PiP. 12:1 is a flat top strip; white background
+    /// with black text blends with light system UI since PiP is opaque.
+    private let frameSize = CGSize(width: 1440, height: 120)
 
     private let sampleView = SampleBufferView()
     private let callViewController = AVPictureInPictureVideoCallViewController()
@@ -65,14 +65,14 @@ final class PiPEngine: NSObject, ObservableObject {
 
     /// Attach the video-call PiP content to a small source view in the app.
     /// The source view is the animation/restore anchor; the HUD itself is
-    /// a 3:1 single-line window.
+    /// a 12:1 flat strip.
     func attach(to view: UIView) {
         if sampleView.superview == nil {
-            callViewController.preferredContentSize = CGSize(width: 270, height: 90)
-            callViewController.view.backgroundColor = .black
+            callViewController.preferredContentSize = CGSize(width: 360, height: 30)
+            callViewController.view.backgroundColor = .white
             callViewController.view.isOpaque = true
-            sampleView.backgroundColor = .black
-            sampleView.layer.cornerRadius = 24
+            sampleView.backgroundColor = .white
+            sampleView.layer.cornerRadius = 15
             sampleView.clipsToBounds = true
             sampleView.translatesAutoresizingMaskIntoConstraints = false
             callViewController.view.addSubview(sampleView)
@@ -84,7 +84,7 @@ final class PiPEngine: NSObject, ObservableObject {
             ])
             displayLayer.videoGravity = .resizeAspect
             displayLayer.contentsScale = UIScreen.main.scale
-            displayLayer.backgroundColor = UIColor.black.cgColor
+            displayLayer.backgroundColor = UIColor.white.cgColor
             displayLayer.isOpaque = true
         }
         if pipController == nil, isSupported {
@@ -254,11 +254,11 @@ final class PiPEngine: NSObject, ObservableObject {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
 
-        UIColor.black.setFill()
+        UIColor.white.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        let gap: CGFloat = 36
-        var fontSize: CGFloat = 92
+        let gap: CGFloat = 28
+        var fontSize: CGFloat = 52
         var downAttrs: [NSAttributedString.Key: Any] = [:]
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
@@ -267,15 +267,15 @@ final class PiPEngine: NSObject, ObservableObject {
             let font = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
             downAttrs = [
                 .font: font,
-                .foregroundColor: UIColor(red: 0.35, green: 0.95, blue: 0.55, alpha: 1)
+                .foregroundColor: UIColor.black
             ]
             upAttrs = [
                 .font: font,
-                .foregroundColor: UIColor(red: 0.45, green: 0.75, blue: 1.0, alpha: 1)
+                .foregroundColor: UIColor.black
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            if downSize.width + gap + upSize.width <= frameSize.width - 48 || fontSize <= 48 {
+            if downSize.width + gap + upSize.width <= frameSize.width - 48 || fontSize <= 36 {
                 break
             }
             fontSize -= 2

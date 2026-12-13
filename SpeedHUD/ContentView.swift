@@ -57,14 +57,14 @@ struct ContentView: View {
             ZStack {
                 PiPHostView(engine: engine)
                 HStack(spacing: 12) {
-                    Text(engine.downText).foregroundStyle(.green)
-                    Text(engine.upText).foregroundStyle(.blue)
+                    Text(engine.downText).foregroundStyle(.black)
+                    Text(engine.upText).foregroundStyle(.black)
                 }
                 .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
-            .frame(width: 270, height: 90)
+            .frame(width: 340, height: 28.3)
         }
         .padding()
     }
@@ -75,7 +75,7 @@ private struct PiPHostView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
-        view.backgroundColor = .black
+        view.backgroundColor = .white
         view.layer.cornerRadius = 6
         view.clipsToBounds = true
         DispatchQueue.main.async {
