@@ -33,6 +33,13 @@ final class PiPEngine: NSObject, ObservableObject {
         AVPictureInPictureController.isPictureInPictureSupported()
     }
 
+    private var readyForDisplayText: String {
+        if #available(iOS 17.4, *) {
+            return displayLayer.isReadyForDisplay ? "是" : "否"
+        }
+        return "未知"
+    }
+
     private var layerStatusText: String {
         switch displayLayer.status {
         case .unknown:
@@ -59,7 +66,6 @@ final class PiPEngine: NSObject, ObservableObject {
             displayLayer.frame = view.bounds.isEmpty
                 ? CGRect(x: 0, y: 0, width: 160, height: 40)
                 : view.bounds
-            displayLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
             displayLayer.videoGravity = .resizeAspect
             displayLayer.contentsScale = UIScreen.main.scale
             displayLayer.backgroundColor = UIColor.black.cgColor
@@ -133,7 +139,7 @@ final class PiPEngine: NSObject, ObservableObject {
         upText = "↑ " + NetworkSampler.format(reading.upBytesPerSecond)
         interfacesText = reading.interfaces.joined(separator: ", ")
         enqueueFrame()
-        debugText = "帧：\(frameIndex) · 图层：\(layerStatusText) · 就绪：\(displayLayer.isReadyForDisplay ? "是" : "否")"
+        debugText = "帧：\(frameIndex) · 图层：\(layerStatusText) · 就绪：\(readyForDisplayText)"
     }
 
     // MARK: - Frame rendering
@@ -350,7 +356,7 @@ extension PiPEngine: AVPictureInPictureSampleBufferPlaybackDelegate {
         didTransitionToRenderSize newRenderSize: CMVideoDimensions
     ) {
         DispatchQueue.main.async {
-            self.debugText = "帧：\(self.frameIndex) · 图层：\(self.layerStatusText) · 就绪：\(self.displayLayer.isReadyForDisplay ? "是" : "否") · 渲染：\(newRenderSize.width)×\(newRenderSize.height)"
+            self.debugText = "帧：\(self.frameIndex) · 图层：\(self.layerStatusText) · 就绪：\(self.readyForDisplayText) · 渲染：\(newRenderSize.width)×\(newRenderSize.height)"
         }
     }
 
