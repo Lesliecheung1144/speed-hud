@@ -15,6 +15,7 @@ final class PiPEngine: NSObject, ObservableObject {
     @Published var downText = "↓ 0 B/s"
     @Published var upText = "↑ 0 B/s"
     @Published var interfacesText = ""
+    @Published var debugText = "帧：0 · 图层：未知"
 
     /// Frame size fed to PiP. Wide and short, TrollSpeed-strip-like.
     /// The system decides the actual on-screen size; aspect ratio is what
@@ -32,12 +33,35 @@ final class PiPEngine: NSObject, ObservableObject {
         AVPictureInPictureController.isPictureInPictureSupported()
     }
 
+    private var layerStatusText: String {
+        switch displayLayer.status {
+        case .unknown:
+            return "unknown"
+        case .rendering:
+            return "rendering"
+        case .failed:
+            if let error = displayLayer.error {
+                return "failed(\(error.localizedDescription))"
+            }
+            return "failed"
+        @unknown default:
+            return "other"
+        }
+    }
+
     /// Attach the display layer to a host view. PiP requires the layer to be
     /// in a view hierarchy when it starts.
     func attach(to view: UIView) {
         if displayLayer.superlayer == nil {
-            displayLayer.frame = CGRect(x: 0, y: 0, width: frameSize.width, height: frameSize.height)
-            displayLayer.videoGravity = .resizeAspectFill
+            // The source layer's point size influences the initial PiP
+            // window size. Keep it at the small host size (160x40 pt);
+            // the rendered pixel buffer stays 480x120 for sharpness.
+            displayLayer.frame = view.bounds.isEmpty
+                ? CGRect(x: 0, y: 0, width: 160, height: 40)
+                : view.bounds
+            displayLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            displayLayer.videoGravity = .resizeAspect
+            displayLayer.contentsScale = UIScreen.main.scale
             displayLayer.backgroundColor = UIColor.black.cgColor
             displayLayer.isOpaque = true
             view.layer.addSublayer(displayLayer)
@@ -61,9 +85,11 @@ final class PiPEngine: NSObject, ObservableObject {
             return
         }
         startAudioSession()
+        displayLayer.flush()
+        frameIndex = 0
         startSampling()
-        // Feed a few frames first so PiP has content when it opens.
-        for _ in 0..<3 { enqueueFrame() }
+        // Feed a frame first so PiP has content when it opens.
+        enqueueFrame()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, let controller = self.pipController else { return }
             if controller.isPictureInPicturePossible {
@@ -107,6 +133,7 @@ final class PiPEngine: NSObject, ObservableObject {
         upText = "↑ " + NetworkSampler.format(reading.upBytesPerSecond)
         interfacesText = reading.interfaces.joined(separator: ", ")
         enqueueFrame()
+        debugText = "帧：\(frameIndex) · 图层：\(layerStatusText) · 就绪：\(displayLayer.isReadyForDisplay ? "是" : "否")"
     }
 
     // MARK: - Frame rendering
@@ -124,7 +151,7 @@ final class PiPEngine: NSObject, ObservableObject {
         frameIndex += 1
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: 1, timescale: 1),
-            presentationTimeStamp: CMTime(value: frameIndex, timescale: 1),
+            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
             decodeTimeStamp: .invalid
         )
         var sampleBuffer: CMSampleBuffer?
@@ -136,6 +163,19 @@ final class PiPEngine: NSObject, ObservableObject {
             sampleBufferOut: &sampleBuffer
         )
         guard let sampleBuffer else { return }
+        // Without a control timebase, timestamps are interpreted on the
+        // host clock. Mark every HUD frame for immediate display so a
+        // stale or future timestamp cannot leave the layer black.
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(
+            sampleBuffer,
+            createIfNecessary: true
+        ) as? [NSMutableDictionary],
+           let first = attachments.first {
+            first.setObject(
+                true,
+                forKey: kCMSampleAttachmentKey_DisplayImmediately as NSString
+            )
+        }
         if displayLayer.status == .failed {
             displayLayer.flush()
         }
@@ -179,23 +219,35 @@ final class PiPEngine: NSObject, ObservableObject {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        let font = UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .semibold)
-        let downAttrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: UIColor(red: 0.35, green: 0.95, blue: 0.55, alpha: 1)
-        ]
-        let upAttrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: UIColor(red: 0.45, green: 0.75, blue: 1.0, alpha: 1)
-        ]
-        let downSize = (downText as NSString).size(withAttributes: downAttrs)
-        let upSize = (upText as NSString).size(withAttributes: upAttrs)
-        let totalWidth = downSize.width + 36 + upSize.width
+        let gap: CGFloat = 28
+        var fontSize: CGFloat = 44
+        var downAttrs: [NSAttributedString.Key: Any] = [:]
+        var upAttrs: [NSAttributedString.Key: Any] = [:]
+        var downSize = CGSize.zero
+        var upSize = CGSize.zero
+        repeat {
+            let font = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
+            downAttrs = [
+                .font: font,
+                .foregroundColor: UIColor(red: 0.35, green: 0.95, blue: 0.55, alpha: 1)
+            ]
+            upAttrs = [
+                .font: font,
+                .foregroundColor: UIColor(red: 0.45, green: 0.75, blue: 1.0, alpha: 1)
+            ]
+            downSize = (downText as NSString).size(withAttributes: downAttrs)
+            upSize = (upText as NSString).size(withAttributes: upAttrs)
+            if downSize.width + gap + upSize.width <= frameSize.width - 16 || fontSize <= 28 {
+                break
+            }
+            fontSize -= 2
+        } while true
+        let totalWidth = downSize.width + gap + upSize.width
         let startX = max(8, (frameSize.width - totalWidth) / 2)
         let y = (frameSize.height - downSize.height) / 2
         (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
         (upText as NSString).draw(
-            at: CGPoint(x: startX + downSize.width + 36, y: y),
+            at: CGPoint(x: startX + downSize.width + gap, y: y),
             withAttributes: upAttrs
         )
         return pixelBuffer
@@ -296,7 +348,11 @@ extension PiPEngine: AVPictureInPictureSampleBufferPlaybackDelegate {
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         didTransitionToRenderSize newRenderSize: CMVideoDimensions
-    ) {}
+    ) {
+        DispatchQueue.main.async {
+            self.debugText = "帧：\(self.frameIndex) · 图层：\(self.layerStatusText) · 就绪：\(self.displayLayer.isReadyForDisplay ? "是" : "否") · 渲染：\(newRenderSize.width)×\(newRenderSize.height)"
+        }
+    }
 
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,

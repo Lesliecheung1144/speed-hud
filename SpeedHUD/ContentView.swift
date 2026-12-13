@@ -31,6 +31,11 @@ struct ContentView: View {
                     .foregroundStyle(.tertiary)
             }
 
+            Text(engine.debugText)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+
             Button(engine.isPiPActive ? "关闭悬浮窗" : "开启悬浮窗") {
                 if engine.isPiPActive {
                     engine.stop()
@@ -41,7 +46,7 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
 
-            Text("开启后切到其他 app，悬浮窗会留在屏幕上。\n双指捏合可缩放，拖动可贴边，拖到屏幕边缘可暂时隐藏。")
+            Text("开启后切到其他 app，悬浮窗会留在屏幕上。\n拖动可贴边，拖到屏幕边缘可暂时隐藏。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -50,7 +55,7 @@ struct ContentView: View {
 
             // Host view for the PiP display layer; kept tiny at the bottom.
             PiPHostView(engine: engine)
-                .frame(width: 120, height: 30)
+                .frame(width: 160, height: 40)
                 .opacity(0.99)
         }
         .padding()

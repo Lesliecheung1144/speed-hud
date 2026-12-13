@@ -1,9 +1,10 @@
 import Foundation
 
-/// Reads cumulative byte counters for Wi-Fi (en*) and cellular (pdp_ip*)
-/// interfaces via getifaddrs, and turns successive readings into per-second
-/// up/down rates. VPN tunnels (utun*) are intentionally excluded to avoid
-/// double counting: traffic through a VPN still crosses en0/pdp_ip0.
+/// Reads cumulative byte counters for the primary Wi-Fi (en0) and cellular
+/// (pdp_ip0) interfaces via getifaddrs, and turns successive readings into
+/// per-second up/down rates. Auxiliary en*/pdp_ip* interfaces and VPN
+/// tunnels (utun*) are intentionally excluded to avoid double counting:
+/// traffic through a VPN still crosses en0/pdp_ip0.
 final class NetworkSampler {
     struct Reading {
         var downBytesPerSecond: Double = 0
@@ -55,7 +56,7 @@ final class NetworkSampler {
                   addr.pointee.sa_family == UInt8(AF_LINK),
                   let data = entry.pointee.ifa_data else { continue }
             let name = String(cString: entry.pointee.ifa_name)
-            guard name.hasPrefix("en") || name.hasPrefix("pdp_ip") else { continue }
+            guard name == "en0" || name == "pdp_ip0" else { continue }
             let stats = data.assumingMemoryBound(to: if_data.self).pointee
             result[name] = (stats.ifi_ibytes, stats.ifi_obytes)
         }
