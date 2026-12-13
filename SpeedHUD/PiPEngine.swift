@@ -22,7 +22,7 @@ final class PiPEngine: NSObject, ObservableObject {
     /// Frame size fed to PiP. Wide and short, TrollSpeed-strip-like.
     /// The system decides the actual on-screen size; aspect ratio is what
     /// we control. 4:1 keeps the window a thin strip.
-    private let frameSize = CGSize(width: 720, height: 180)
+    private let frameSize = CGSize(width: 1440, height: 180)
 
     private let sampleView = SampleBufferView()
     private let callViewController = AVPictureInPictureVideoCallViewController()
@@ -62,10 +62,10 @@ final class PiPEngine: NSObject, ObservableObject {
 
     /// Attach the video-call PiP content to a small source view in the app.
     /// The source view is the animation/restore anchor; the actual HUD
-    /// frames live in the call view controller at 180x45 pt.
+    /// frames live in the call view controller at an 8:1 strip aspect.
     func attach(to view: UIView) {
         if sampleView.superview == nil {
-            callViewController.preferredContentSize = CGSize(width: 180, height: 45)
+            callViewController.preferredContentSize = CGSize(width: 360, height: 45)
             callViewController.view.backgroundColor = .black
             sampleView.backgroundColor = .black
             sampleView.translatesAutoresizingMaskIntoConstraints = false
@@ -241,8 +241,8 @@ final class PiPEngine: NSObject, ObservableObject {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        let gap: CGFloat = 36
-        var fontSize: CGFloat = 58
+        let gap: CGFloat = 44
+        var fontSize: CGFloat = 64
         var downAttrs: [NSAttributedString.Key: Any] = [:]
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
@@ -259,13 +259,13 @@ final class PiPEngine: NSObject, ObservableObject {
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            if downSize.width + gap + upSize.width <= frameSize.width - 24 || fontSize <= 36 {
+            if downSize.width + gap + upSize.width <= frameSize.width - 48 || fontSize <= 40 {
                 break
             }
             fontSize -= 2
         } while true
         let totalWidth = downSize.width + gap + upSize.width
-        let startX = max(12, (frameSize.width - totalWidth) / 2)
+        let startX = max(24, (frameSize.width - totalWidth) / 2)
         let y = (frameSize.height - downSize.height) / 2
         (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
         (upText as NSString).draw(
