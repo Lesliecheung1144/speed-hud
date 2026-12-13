@@ -22,9 +22,9 @@ final class PiPEngine: NSObject, ObservableObject {
     @Published var interfacesText = ""
     @Published var debugText = "帧：0 · 图层：未知"
 
-    /// Frame size fed to PiP. 1:1 keeps the window narrow, closer to
-    /// Dynamic Island length, with down/up speeds on two lines.
-    private let frameSize = CGSize(width: 480, height: 480)
+    /// Frame size fed to PiP. 3:1 is a single-line rectangle that can
+    /// sit centered at the top without empty black sides.
+    private let frameSize = CGSize(width: 900, height: 300)
 
     private let sampleView = SampleBufferView()
     private let callViewController = AVPictureInPictureVideoCallViewController()
@@ -65,14 +65,14 @@ final class PiPEngine: NSObject, ObservableObject {
 
     /// Attach the video-call PiP content to a small source view in the app.
     /// The source view is the animation/restore anchor; the HUD itself is
-    /// a 1:1 two-line window.
+    /// a 3:1 single-line window.
     func attach(to view: UIView) {
         if sampleView.superview == nil {
-            callViewController.preferredContentSize = CGSize(width: 180, height: 180)
+            callViewController.preferredContentSize = CGSize(width: 270, height: 90)
             callViewController.view.backgroundColor = .black
             callViewController.view.isOpaque = true
             sampleView.backgroundColor = .black
-            sampleView.layer.cornerRadius = 18
+            sampleView.layer.cornerRadius = 24
             sampleView.clipsToBounds = true
             sampleView.translatesAutoresizingMaskIntoConstraints = false
             callViewController.view.addSubview(sampleView)
@@ -257,7 +257,8 @@ final class PiPEngine: NSObject, ObservableObject {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        var fontSize: CGFloat = 72
+        let gap: CGFloat = 36
+        var fontSize: CGFloat = 92
         var downAttrs: [NSAttributedString.Key: Any] = [:]
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
@@ -274,23 +275,17 @@ final class PiPEngine: NSObject, ObservableObject {
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            if max(downSize.width, upSize.width) <= frameSize.width - 40 || fontSize <= 40 {
+            if downSize.width + gap + upSize.width <= frameSize.width - 48 || fontSize <= 48 {
                 break
             }
             fontSize -= 2
         } while true
-        let lineGap: CGFloat = 28
-        let totalHeight = downSize.height + lineGap + upSize.height
-        let startY = (frameSize.height - totalHeight) / 2
-        (downText as NSString).draw(
-            at: CGPoint(x: (frameSize.width - downSize.width) / 2, y: startY),
-            withAttributes: downAttrs
-        )
+        let totalWidth = downSize.width + gap + upSize.width
+        let startX = max(24, (frameSize.width - totalWidth) / 2)
+        let y = (frameSize.height - downSize.height) / 2
+        (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
         (upText as NSString).draw(
-            at: CGPoint(
-                x: (frameSize.width - upSize.width) / 2,
-                y: startY + downSize.height + lineGap
-            ),
+            at: CGPoint(x: startX + downSize.width + gap, y: y),
             withAttributes: upAttrs
         )
         return pixelBuffer

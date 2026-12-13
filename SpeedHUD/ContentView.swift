@@ -56,15 +56,15 @@ struct ContentView: View {
             // Source anchor for video-call PiP; kept tiny at the bottom.
             ZStack {
                 PiPHostView(engine: engine)
-                VStack(spacing: 6) {
+                HStack(spacing: 12) {
                     Text(engine.downText).foregroundStyle(.green)
                     Text(engine.upText).foregroundStyle(.blue)
                 }
-                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
-            .frame(width: 160, height: 160)
+            .frame(width: 270, height: 90)
         }
         .padding()
     }
