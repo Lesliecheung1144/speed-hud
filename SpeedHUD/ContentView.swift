@@ -53,10 +53,18 @@ struct ContentView: View {
 
             Spacer()
 
-            // Host view for the PiP display layer; kept tiny at the bottom.
-            PiPHostView(engine: engine)
-                .frame(width: 160, height: 40)
-                .opacity(0.99)
+            // Source anchor for video-call PiP; kept tiny at the bottom.
+            ZStack {
+                PiPHostView(engine: engine)
+                HStack(spacing: 10) {
+                    Text(engine.downText).foregroundStyle(.green)
+                    Text(engine.upText).foregroundStyle(.blue)
+                }
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            }
+            .frame(width: 180, height: 45)
         }
         .padding()
     }

@@ -5,7 +5,9 @@ import UIKit
 /// Minimal Picture-in-Picture HUD engine.
 ///
 /// Renders one small black frame per second (down/up speed text) into an
-/// AVSampleBufferDisplayLayer and shows it via AVPictureInPictureController.
+/// AVSampleBufferDisplayLayer inside a video-call PiP controller. The
+/// video-call route lets us request a small preferred content size and
+/// avoids media playback controls.
 /// A silent, mixed audio session keeps the process alive in the background
 /// while PiP is active. The PiP window itself is opaque; the near-black
 /// frame and wide-short aspect ratio keep its presence as small as possible.
@@ -20,9 +22,11 @@ final class PiPEngine: NSObject, ObservableObject {
     /// Frame size fed to PiP. Wide and short, TrollSpeed-strip-like.
     /// The system decides the actual on-screen size; aspect ratio is what
     /// we control. 4:1 keeps the window a thin strip.
-    private let frameSize = CGSize(width: 480, height: 120)
+    private let frameSize = CGSize(width: 720, height: 180)
 
-    private let displayLayer = AVSampleBufferDisplayLayer()
+    private let sampleView = SampleBufferView()
+    private let callViewController = AVPictureInPictureVideoCallViewController()
+    private var displayLayer: AVSampleBufferDisplayLayer { sampleView.displayLayer }
     private var pipController: AVPictureInPictureController?
     private var sampler = NetworkSampler()
     private var timer: Timer?
@@ -56,30 +60,34 @@ final class PiPEngine: NSObject, ObservableObject {
         }
     }
 
-    /// Attach the display layer to a host view. PiP requires the layer to be
-    /// in a view hierarchy when it starts.
+    /// Attach the video-call PiP content to a small source view in the app.
+    /// The source view is the animation/restore anchor; the actual HUD
+    /// frames live in the call view controller at 180x45 pt.
     func attach(to view: UIView) {
-        if displayLayer.superlayer == nil {
-            // The source layer's point size influences the initial PiP
-            // window size. Keep it at the small host size (160x40 pt);
-            // the rendered pixel buffer stays 480x120 for sharpness.
-            displayLayer.frame = view.bounds.isEmpty
-                ? CGRect(x: 0, y: 0, width: 160, height: 40)
-                : view.bounds
+        if sampleView.superview == nil {
+            callViewController.preferredContentSize = CGSize(width: 180, height: 45)
+            callViewController.view.backgroundColor = .black
+            sampleView.backgroundColor = .black
+            sampleView.translatesAutoresizingMaskIntoConstraints = false
+            callViewController.view.addSubview(sampleView)
+            NSLayoutConstraint.activate([
+                sampleView.leadingAnchor.constraint(equalTo: callViewController.view.leadingAnchor),
+                sampleView.trailingAnchor.constraint(equalTo: callViewController.view.trailingAnchor),
+                sampleView.topAnchor.constraint(equalTo: callViewController.view.topAnchor),
+                sampleView.bottomAnchor.constraint(equalTo: callViewController.view.bottomAnchor)
+            ])
             displayLayer.videoGravity = .resizeAspect
             displayLayer.contentsScale = UIScreen.main.scale
             displayLayer.backgroundColor = UIColor.black.cgColor
             displayLayer.isOpaque = true
-            view.layer.addSublayer(displayLayer)
         }
         if pipController == nil, isSupported {
             let source = AVPictureInPictureController.ContentSource(
-                sampleBufferDisplayLayer: displayLayer,
-                playbackDelegate: self
+                activeVideoCallSourceView: view,
+                contentViewController: callViewController
             )
             let controller = AVPictureInPictureController(contentSource: source)
             controller.delegate = self
-            controller.requiresLinearPlayback = true
             controller.canStartPictureInPictureAutomaticallyFromInline = true
             pipController = controller
         }
@@ -175,11 +183,15 @@ final class PiPEngine: NSObject, ObservableObject {
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(
             sampleBuffer,
             createIfNecessary: true
-        ) as? [NSMutableDictionary],
-           let first = attachments.first {
-            first.setObject(
-                true,
-                forKey: kCMSampleAttachmentKey_DisplayImmediately as NSString
+        ), CFArrayGetCount(attachments) > 0 {
+            let first = unsafeBitCast(
+                CFArrayGetValueAtIndex(attachments, 0),
+                to: CFMutableDictionary.self
+            )
+            CFDictionarySetValue(
+                first,
+                Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque()
             )
         }
         if displayLayer.status == .failed {
@@ -190,9 +202,13 @@ final class PiPEngine: NSObject, ObservableObject {
 
     private func renderPixelBuffer() -> CVPixelBuffer? {
         var pixelBuffer: CVPixelBuffer?
+        // AVSampleBufferDisplayLayer expects CVPixelBuffers to be
+        // IOSurface-backed; without this the layer can stay black and
+        // never become ready for display.
         let attrs: [String: Any] = [
             kCVPixelBufferCGImageCompatibilityKey as String: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()
         ]
         CVPixelBufferCreate(
             kCFAllocatorDefault,
@@ -225,8 +241,8 @@ final class PiPEngine: NSObject, ObservableObject {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: frameSize))
 
-        let gap: CGFloat = 28
-        var fontSize: CGFloat = 44
+        let gap: CGFloat = 36
+        var fontSize: CGFloat = 58
         var downAttrs: [NSAttributedString.Key: Any] = [:]
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
@@ -243,13 +259,13 @@ final class PiPEngine: NSObject, ObservableObject {
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            if downSize.width + gap + upSize.width <= frameSize.width - 16 || fontSize <= 28 {
+            if downSize.width + gap + upSize.width <= frameSize.width - 24 || fontSize <= 36 {
                 break
             }
             fontSize -= 2
         } while true
         let totalWidth = downSize.width + gap + upSize.width
-        let startX = max(8, (frameSize.width - totalWidth) / 2)
+        let startX = max(12, (frameSize.width - totalWidth) / 2)
         let y = (frameSize.height - downSize.height) / 2
         (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
         (upText as NSString).draw(
@@ -333,44 +349,13 @@ extension PiPEngine: AVPictureInPictureControllerDelegate {
     }
 }
 
-extension PiPEngine: AVPictureInPictureSampleBufferPlaybackDelegate {
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        setPlaying playing: Bool
-    ) {}
 
-    func pictureInPictureControllerTimeRangeForPlayback(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> CMTimeRange {
-        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+private final class SampleBufferView: UIView {
+    override class var layerClass: AnyClass {
+        AVSampleBufferDisplayLayer.self
     }
 
-    func pictureInPictureControllerIsPlaybackPaused(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> Bool {
-        false
-    }
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        didTransitionToRenderSize newRenderSize: CMVideoDimensions
-    ) {
-        DispatchQueue.main.async {
-            self.debugText = "帧：\(self.frameIndex) · 图层：\(self.layerStatusText) · 就绪：\(self.readyForDisplayText) · 渲染：\(newRenderSize.width)×\(newRenderSize.height)"
-        }
-    }
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        skipByInterval skipInterval: CMTime,
-        completion completionHandler: @escaping () -> Void
-    ) {
-        completionHandler()
-    }
-
-    func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> Bool {
-        false
+    var displayLayer: AVSampleBufferDisplayLayer {
+        layer as! AVSampleBufferDisplayLayer
     }
 }
