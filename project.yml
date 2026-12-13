@@ -1,0 +1,29 @@
+name: SpeedHUD
+options:
+  bundleIdPrefix: com.leslie
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  SpeedHUD:
+    type: application
+    platform: iOS
+    sources:
+      - SpeedHUD
+    info:
+      path: SpeedHUD/Info.plist
+      properties:
+        CFBundleDisplayName: SpeedHUD
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.leslie.speedhud
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
