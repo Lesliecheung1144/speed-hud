@@ -64,7 +64,7 @@ struct ContentView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
-            .frame(width: 340, height: 42.5)
+            .frame(width: 340, height: 28.3)
         }
         .padding()
     }
