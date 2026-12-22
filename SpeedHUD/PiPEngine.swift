@@ -34,7 +34,7 @@ final class PiPEngine: NSObject, ObservableObject {
     private var sampler = NetworkSampler()
     private var timer: Timer?
     private var displayLink: CADisplayLink?
-    private var displayFrameCount = 0
+    private var displayFrameDurations: [Double] = []
     private var silentPlayer: AVAudioPlayer?
     private var frameIndex: Int64 = 0
     private var restartAttempts = 0
@@ -161,7 +161,7 @@ final class PiPEngine: NSObject, ObservableObject {
         timer = nil
         displayLink?.invalidate()
         displayLink = nil
-        displayFrameCount = 0
+        displayFrameDurations = []
     }
 
     // Measures how often Core Animation presents frames for the whole
@@ -171,13 +171,16 @@ final class PiPEngine: NSObject, ObservableObject {
     private func startDisplayLink() {
         guard displayLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(displayLinkTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 120, preferred: 60)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
-    @objc private func displayLinkTick() {
-        displayFrameCount += 1
+    @objc private func displayLinkTick(_ link: CADisplayLink) {
+        let duration = link.targetTimestamp - link.timestamp
+        if duration > 0 {
+            displayFrameDurations.append(duration)
+        }
     }
 
     private func tick() {
@@ -185,8 +188,14 @@ final class PiPEngine: NSObject, ObservableObject {
         downText = "↓ " + NetworkSampler.format(reading.downBytesPerSecond)
         upText = "↑ " + NetworkSampler.format(reading.upBytesPerSecond)
         interfacesText = reading.interfaces.joined(separator: ", ")
-        fpsText = displayFrameCount > 0 ? "\(displayFrameCount) Hz" : "-- Hz"
-        displayFrameCount = 0
+        if displayFrameDurations.isEmpty {
+            fpsText = "-- Hz"
+        } else {
+            let sorted = displayFrameDurations.sorted()
+            let median = sorted[sorted.count / 2]
+            fpsText = "\(Int((1.0 / median).rounded())) Hz"
+        }
+        displayFrameDurations = []
         enqueueFrame()
         debugText = "帧：\(frameIndex) · 图层：\(layerStatusText) · 就绪：\(readyForDisplayText)"
     }

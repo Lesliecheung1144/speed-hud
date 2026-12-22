@@ -25,7 +25,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.leslie.speedhud
-        MARKETING_VERSION: "0.4.0"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "0.4.1"
+        CURRENT_PROJECT_VERSION: "11"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
