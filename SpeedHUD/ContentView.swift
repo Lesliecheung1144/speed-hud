@@ -11,6 +11,7 @@ struct ContentView: View {
             HStack(spacing: 18) {
                 Text(engine.downText)
                 Text(engine.upText)
+                Text(engine.fpsText)
             }
             .font(.system(size: 20, weight: .semibold, design: .monospaced))
             .foregroundStyle(.black)
@@ -53,6 +54,7 @@ struct ContentView: View {
                 HStack(spacing: 12) {
                     Text(engine.downText).foregroundStyle(.black)
                     Text(engine.upText).foregroundStyle(.black)
+                    Text(engine.fpsText).foregroundStyle(.black)
                 }
                 .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
