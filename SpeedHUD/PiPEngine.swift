@@ -19,7 +19,6 @@ final class PiPEngine: NSObject, ObservableObject {
     @Published var status = "未启动"
     @Published var downText = "↓ 0 B/s"
     @Published var upText = "↑ 0 B/s"
-    @Published var fpsText = "-- Hz"
     @Published var interfacesText = ""
     @Published var debugText = "帧：0 · 图层：未知"
 
@@ -33,8 +32,6 @@ final class PiPEngine: NSObject, ObservableObject {
     private var pipController: AVPictureInPictureController?
     private var sampler = NetworkSampler()
     private var timer: Timer?
-    private var displayLink: CADisplayLink?
-    private var displayFrameDurations: [Double] = []
     private var silentPlayer: AVAudioPlayer?
     private var frameIndex: Int64 = 0
     private var restartAttempts = 0
@@ -144,7 +141,6 @@ final class PiPEngine: NSObject, ObservableObject {
     // MARK: - Sampling
 
     private func startSampling() {
-        startDisplayLink()
         guard timer == nil else { return }
         sampler = NetworkSampler()
         _ = sampler.sample()
@@ -159,43 +155,14 @@ final class PiPEngine: NSObject, ObservableObject {
     private func stopSampling() {
         timer?.invalidate()
         timer = nil
-        displayLink?.invalidate()
-        displayLink = nil
-        displayFrameDurations = []
     }
 
-    // Measures how often Core Animation presents frames for the whole
-    // display while PiP is active. This is display refresh rate, not
-    // another app's internal render FPS; device test will show whether
-    // it tracks the foreground app or stays fixed/paused in background.
-    private func startDisplayLink() {
-        guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(displayLinkTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 120, preferred: 10)
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    @objc private func displayLinkTick(_ link: CADisplayLink) {
-        let duration = link.targetTimestamp - link.timestamp
-        if duration > 0 {
-            displayFrameDurations.append(duration)
-        }
-    }
 
     private func tick() {
         let reading = sampler.sample()
         downText = "↓ " + NetworkSampler.format(reading.downBytesPerSecond)
         upText = "↑ " + NetworkSampler.format(reading.upBytesPerSecond)
         interfacesText = reading.interfaces.joined(separator: ", ")
-        if displayFrameDurations.isEmpty {
-            fpsText = "-- Hz"
-        } else {
-            let sorted = displayFrameDurations.sorted()
-            let median = sorted[sorted.count / 2]
-            fpsText = "\(Int((1.0 / median).rounded())) Hz"
-        }
-        displayFrameDurations = []
         enqueueFrame()
         debugText = "帧：\(frameIndex) · 图层：\(layerStatusText) · 就绪：\(readyForDisplayText)"
     }
@@ -297,7 +264,6 @@ final class PiPEngine: NSObject, ObservableObject {
         var upAttrs: [NSAttributedString.Key: Any] = [:]
         var downSize = CGSize.zero
         var upSize = CGSize.zero
-        var fpsSize = CGSize.zero
         repeat {
             let font = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
             downAttrs = [
@@ -310,22 +276,17 @@ final class PiPEngine: NSObject, ObservableObject {
             ]
             downSize = (downText as NSString).size(withAttributes: downAttrs)
             upSize = (upText as NSString).size(withAttributes: upAttrs)
-            fpsSize = (fpsText as NSString).size(withAttributes: upAttrs)
-            if downSize.width + upSize.width + fpsSize.width + gap * 2 <= frameSize.width - 48 || fontSize <= 36 {
+            if downSize.width + gap + upSize.width <= frameSize.width - 48 || fontSize <= 36 {
                 break
             }
             fontSize -= 2
         } while true
-        let totalWidth = downSize.width + upSize.width + fpsSize.width + gap * 2
+        let totalWidth = downSize.width + gap + upSize.width
         let startX = max(24, (frameSize.width - totalWidth) / 2)
         let y = (frameSize.height - downSize.height) / 2
         (downText as NSString).draw(at: CGPoint(x: startX, y: y), withAttributes: downAttrs)
         (upText as NSString).draw(
             at: CGPoint(x: startX + downSize.width + gap, y: y),
-            withAttributes: upAttrs
-        )
-        (fpsText as NSString).draw(
-            at: CGPoint(x: startX + downSize.width + upSize.width + gap * 2, y: y),
             withAttributes: upAttrs
         )
         return pixelBuffer
