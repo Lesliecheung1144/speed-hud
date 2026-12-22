@@ -171,7 +171,7 @@ final class PiPEngine: NSObject, ObservableObject {
     private func startDisplayLink() {
         guard displayLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(displayLinkTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 120, preferred: 10)
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
